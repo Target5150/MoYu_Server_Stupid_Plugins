@@ -113,13 +113,13 @@
 			"CLagCompensationManager::m_pCurrentPlayer"
 			{
 				"linux"			"48"
-				"windows"		"36"
+				"windows"		"48"
 			}
 
 			"CLagCompensationManager::m_isCurrentlyDoingCompensation"
 			{
 				"linux"			"84"
-				"windows"		"72"
+				"windows"		"84"
 			}
 		}
 
