@@ -97,8 +97,24 @@ public void OnPluginStart()
 
 int g_iSaveClient;
 int g_iSave_m_isAttemptingToPounce;
+int g_iSet_m_isAttemptingToPounce;
+
+// When a skeet succeeds, the game clears "m_isAttemptingToPounce" and deals the killing damage
+// by calling TakeDamage again from inside OnTakeDamageInternal, before any health is taken.
+// Setting the flag again in that nested call would repeat the skeet until the stack overflows.
+int g_iDepth;
+
+public void OnMapStart()
+{
+	g_iDepth = 0;
+}
+
 MRESReturn DTR_OnTakeDamageInternal(int victim, DHookParam hParams)
 {
+	// Only the outermost call is adjusted
+	if (++g_iDepth > 1)
+		return MRES_Ignored;
+
 	g_iSaveClient = -1;
 	g_iSave_m_isAttemptingToPounce = -1;
 
@@ -127,7 +143,8 @@ MRESReturn DTR_OnTakeDamageInternal(int victim, DHookParam hParams)
 		float flLungeStartTime = GetEntPropFloat(ability, Prop_Send, "m_lungeStartTime");
 
 		g_iSave_m_isAttemptingToPounce = GetEntProp(victim, Prop_Send, "m_isAttemptingToPounce");
-		SetEntProp(victim, Prop_Send, "m_isAttemptingToPounce", flTargetTime >= flLungeStartTime);
+		g_iSet_m_isAttemptingToPounce = flTargetTime >= flLungeStartTime;
+		SetEntProp(victim, Prop_Send, "m_isAttemptingToPounce", g_iSet_m_isAttemptingToPounce);
 	}
 	else
 	{
@@ -137,7 +154,8 @@ MRESReturn DTR_OnTakeDamageInternal(int victim, DHookParam hParams)
 			float flLungeEndTime = lungeCooldownTiemr.m_timestamp - lungeCooldownTiemr.m_duration;
 
 			g_iSave_m_isAttemptingToPounce = GetEntProp(victim, Prop_Send, "m_isAttemptingToPounce");
-			SetEntProp(victim, Prop_Send, "m_isAttemptingToPounce", flTargetTime < flLungeEndTime);
+			g_iSet_m_isAttemptingToPounce = flTargetTime < flLungeEndTime;
+			SetEntProp(victim, Prop_Send, "m_isAttemptingToPounce", g_iSet_m_isAttemptingToPounce);
 		}
 	}
 
@@ -146,13 +164,19 @@ MRESReturn DTR_OnTakeDamageInternal(int victim, DHookParam hParams)
 
 MRESReturn DTR_OnTakeDamageInternal_Post(int victim, DHookParam hParams)
 {
+	if (g_iDepth > 0 && --g_iDepth > 0)
+		return MRES_Ignored;
+
 	if (g_iSaveClient != victim)
 		return MRES_Ignored;
 
 	g_iSaveClient = -1;
 	if (g_iSave_m_isAttemptingToPounce != -1)
 	{
-		SetEntProp(victim, Prop_Send, "m_isAttemptingToPounce", g_iSave_m_isAttemptingToPounce);
+		// Don't restore if the game has changed it, i.e. the pounce was ended by a skeet
+		if (GetEntProp(victim, Prop_Send, "m_isAttemptingToPounce") == g_iSet_m_isAttemptingToPounce)
+			SetEntProp(victim, Prop_Send, "m_isAttemptingToPounce", g_iSave_m_isAttemptingToPounce);
+
 		g_iSave_m_isAttemptingToPounce = -1;
 	}
 
